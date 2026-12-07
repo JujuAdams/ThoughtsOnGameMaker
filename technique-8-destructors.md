@@ -17,55 +17,75 @@ The second question requires a compromise. The destructor has to contain the nec
 Here's what the `Destructor()` constructor function looks like:
 
 ```gml
-/// Constructor. Creates a struct that can be used to execute code when a target (either a struct
-/// or an instance) falls out of scope and is garbage collected. A method stored in the `.callback`
-/// variable will be executed when the host is garbage collected. The destructor struct itself
-/// should contain references to any resources that need to be destroyed/freed. The destructor must
-/// not contain any references to the target otherwise the target will never be garbage collected.
+/// Constructor. Creates a struct that can be used to execute code when a target, called the
+/// `watchScope` falls out of scope and is garbage collected. The watch scope can be a struct or
+/// an object instance. When the watch scope is garbage collected, a method stored in the
+/// `.callback` variable will be executed. `.callback` is *not* set automatically and you will
+/// need to set this variable yourself. You may manually trigger the destructor at any time by
+/// calling `.Terminate()` on the destructor.
 /// 
-/// If you need to trigger the destructor immediately then you may call the `.Terminate()` method.
-/// `.Terminate()` can only be called once and subsequent calls will do nothing.
+/// N.B. The destructor struct itself should contain references to any resources that need to be
+///      destroyed/freed. The destructor must not contain any references to the target otherwise
+///      the target will never be garbage collected.
 /// 
-/// N.B. This function calls `random()`.
+/// N.B. This function calls `irandom()`.
 /// 
-/// @param [period=1sec]
-/// @param [target=self]
+/// @param [watchScope=self]
 
-function Destructor(_period = 1, _target = other) constructor
+#macro DESTRUCTOR_PERIOD  60 //steps
+
+function Destructor(_watchScope = other) constructor
 {
-    //Empty callback. This variable should be overwritten when building the constructor
-    callback = undefined
-
-    //Weak reference to check whether our host has been garbage collected
-    __targetRef = weak_ref_create(_target);
+    callback = undefined;
+    __watchScope = weak_ref_create(_watchScope);
     
-    //Public method that allows for the destructor to be triggered immediately
+    //Add an update function to execute some random time from now and that will repeat every n-steps
+    //as set by `DESTRUCTOR_PERIOD`
+    array_push(_updateArray[irandom(DESTRUCTOR_PERIOD-1)], function()
+    {
+        if (weak_ref_alive(__watchScope)) return true;
+        if (is_callable(callback)) callback();
+        return false;
+    });
+    
+    //Public method that immediates triggers the destructor
     static Terminate = function()
     {
-        time_source_destroy(__timeSource);
-        
-        //If the callback is valid, execute it, and then ensure the callback cannot be executed again
-        if (is_callable(callback))
-        {
-            callback();
-            callback = undefined;
-        }
+        if (is_callable(callback)) callback();
+        callback = undefined;
+        __watchScope = undefined;
     }
-
-    //Main update function. This will be called once every period (which is once every second by default)
-    __timeSource = time_source_create(time_source_global, _period, time_source_units_seconds, function()
+    
+    //Some wizardry to set up an automatic update system
+    static _updateArray = (function()
     {
-        //If our host has been garbage collected then terminate the destructor
-        if (not weak_ref_alive(__targetRef))
+        with({})
         {
-            Terminate();
+            __index = 0;
+            __updateArray = array_create_ext(DESTRUCTOR_PERIOD, function() { return []; });
+            
+            time_source_start(time_source_create(time_source_global, 1, time_source_units_frames, function()
+            {
+                __index = (__index + 1) mod DESTRUCTOR_PERIOD;
+                var _array = __updateArray[__index];
+                var _i = 0;
+                repeat(array_length(_array))
+                {
+                    if (_array[_i]())
+                    {
+                        ++_i;
+                    }
+                    else
+                    {
+                        array_delete(_array, _i, 1);
+                    }
+                }
+            },
+            [], -1));
+            
+            return __updateArray;
         }
-    },
-    [], -1);
-
-    //Start the update function some random time later. This spreads out time sources so that they don't
-    //stack up on one particular step if multiple destructors are created at the same time
-    call_later(random(_period), time_source_units_seconds, function() { time_source_start(__timeSource) }, false);
+    })();
 }
 ```
 
