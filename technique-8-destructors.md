@@ -17,8 +17,8 @@ The second question requires a compromise. The destructor has to contain the nec
 Here's what the `Destructor()` constructor function looks like:
 
 ```gml
-/// Constructor. Creates a struct that can be used to execute code when a target, called the
-/// `watchScope` falls out of scope and is garbage collected. The watch scope can be a struct or
+/// Constructor. Creates a struct that can be used to execute code when a target, termed the
+/// `watchScope`, falls out of scope and is garbage collected. The watch scope can be a struct or
 /// an object instance. When the watch scope is garbage collected, a method stored in the
 /// `.callback` variable will be executed. `.callback` is *not* set automatically and you will
 /// need to set this variable yourself. You may manually trigger the destructor at any time by
@@ -29,6 +29,19 @@ Here's what the `Destructor()` constructor function looks like:
 ///      the target will never be garbage collected.
 /// 
 /// N.B. This function calls `irandom()`.
+/// 
+/// Suggested use:
+/// 
+///     destructor = new Destructor();
+///     with(destructor)
+///     {
+///         grid = ds_grid_create(10, 10);
+///         
+///         callback = function()
+///         {
+///             ds_grid_destroy(surface);
+///         }
+///     }
 /// 
 /// @param [watchScope=self]
 
